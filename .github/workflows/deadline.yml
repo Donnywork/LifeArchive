@@ -1,0 +1,35 @@
+name: Workflow deadline
+on:
+  workflow_run:
+    workflows: [CI, GitHub Pages]
+    types: [requested]
+
+# Job timeouts exclude time in the runner queue. This independent job uses the
+# original request timestamp and never checks out or executes contributor code.
+permissions:
+  actions: write
+
+jobs:
+  deadline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Cancel runs still pending after nine minutes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REQUESTED: ${{ github.event.workflow_run.created_at }}
+        shell: python
+        run: |
+          import datetime, os, subprocess, time
+
+          run = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['RUN_ID']}"
+          deadline = datetime.datetime.fromisoformat(os.environ["REQUESTED"].replace("Z", "+00:00")).timestamp() + 540
+          while True:
+              status = subprocess.check_output(["gh", "api", run, "--jq", ".status"], text=True).strip()
+              if status == "completed":
+                  break
+              if time.time() >= deadline:
+                  subprocess.run(["gh", "api", "--method", "POST", run + "/cancel"], check=True)
+                  raise SystemExit("Time limit reached, including queue time.")
+              time.sleep(10)

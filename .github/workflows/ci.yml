@@ -1,0 +1,74 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['*.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['*.md', 'docs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      platforms: ${{ steps.select.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: select
+        name: Select platforms from changed files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: python
+        run: |
+          import json, os, subprocess
+
+          # On the first push or a rewritten branch, run the complete matrix.
+          diff = subprocess.run(
+              ["git", "diff", "--name-only", "--no-renames", "-z", os.environ["BASE"], "HEAD"],
+              capture_output=True, encoding="utf-8",
+          )
+          paths = set(diff.stdout.split("\0"))
+          shared = {"life.py", "config.example.json", ".github/workflows/ci.yml"}
+          all_platforms = diff.returncode or shared & paths or any(
+              path.startswith(("scripts/", "tests/")) for path in paths
+          )
+          platforms = ["ubuntu-latest"]
+          if all_platforms or "start.command" in paths:
+              platforms.append("macos-26-intel")
+          if all_platforms or "start.cmd" in paths:
+              platforms.append("windows-latest")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("platforms=" + json.dumps(platforms), file=out)
+
+  test:
+    needs: changes
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.changes.outputs.platforms) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Hugo and the pinned theme
+        run: python life.py setup
+      - name: Check the archive, public files and bilingual demo
+        run: python -m unittest discover -s tests -v

@@ -36,4 +36,4 @@ Your vault stays on this computer. The [configuration guide](demo/content/config
 - `python3 life.py export` backs up data only. Restore into a fresh app with `python3 life.py import backup.zip`.
 - `python3 life.py app` produces the shareable app with fictional examples. The other ZIPs in `dist/` contain private, unencrypted data, including attachments. Keep them private.
 
-CI runs on Linux, macOS and Windows for pushes to `main` and pull requests. Only a manual run from `main` publishes the isolated example to GitHub Pages after all three checks pass. Never publish your private site or vault.
+CI skips documentation-only changes and tests shared code on Linux, macOS and Windows in parallel. After the relevant checks pass, run GitHub Pages manually from `main` to publish the isolated example. Never publish your private site or vault.

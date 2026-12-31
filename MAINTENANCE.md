@@ -46,7 +46,11 @@
 
 新增演示页面时，在 `demo/content/` 下提供两种语言的文件，并将页面目录加入 `scripts/public.py` 的 `SAMPLES`。演示站和分享包共用这份清单。新增应用文件时也要更新该脚本的打包清单。
 
-推送到 `main` 或提交拉取请求会在 Linux、macOS 和 Windows 上运行测试。发布演示时，在 GitHub Actions 中选择 [CI and GitHub Pages](.github/workflows/pages.yml)，点击 **Run workflow** 并选择 `main`。三平台测试通过后才会构建和发布 `.local/pages/`。普通推送不会部署。
+推送到 `main` 或提交拉取请求时，[CI](.github/workflows/ci.yml) 按改动选择测试。仅修改根目录 Markdown 或 `docs/` 时跳过。站点和样例在 Linux 上验证。启动脚本会加测对应平台，共享程序或测试变更会并行验证 Linux、macOS 和 Windows。
+
+确认相关检查通过后，在 GitHub Actions 中选择 [GitHub Pages](.github/workflows/pages.yml)，点击 **Run workflow** 并选择 `main`。发布只构建和上传 `.local/pages/`，不重复运行测试。普通推送不会部署。
+
+单个测试任务限时 5 分钟。[限时工作流](.github/workflows/deadline.yml) 从首次请求开始计时，包含排队时间。到 9 分钟仍未完成就请求取消，预留 1 分钟给 GitHub 处理。若限时任务本身也排队或手动重跑旧任务，实际时长可能超过 10 分钟。
 
 提交前运行 `make test`，在 Git 仓库里会额外检查暂存区和已跟踪的文件清单。切勿上传整个 `.local/`、`dist/`、`vault/` 或私人预览结果。
 
