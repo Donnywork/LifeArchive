@@ -39,7 +39,7 @@ def app_files():
     for name in (
         "README.md", "README.en.md", "MAINTENANCE.md", "AGENTS.md", "life.py", "Makefile",
         "with-blog.yaml", "config.example.json", "start.cmd", "start.command",
-        ".gitignore", "requirements-encryption.txt", "docs/demo-zh.png", "docs/demo-en.png",
+        ".gitignore", "requirements-encryption.txt",
         "docs/overview.mmd", "docs/overview.png", "tests/test_archive.py",
     ):
         yield ROOT / name

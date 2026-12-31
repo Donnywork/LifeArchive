@@ -1,39 +1,41 @@
 # LifeArchive
 
-[Live demo](https://donnywork.github.io/LifeArchive/en/) · [中文](README.md) · [Configuration guide](demo/content/configuration/index.en.md) · [User guide](demo/content/guide/index.en.md)
+[Live demo](https://donnywork.github.io/LifeArchive/en/) · [中文](README.md)
 
-LifeArchive is a local, bilingual Markdown archive for projects, work, learning, everyday life and reflections. Browse a timeline, switch languages and search full text in your browser. You can optionally read a public Hugo blog alongside your own notes.
+LifeArchive is a bilingual personal archive that lives on your computer. Write Markdown entries about projects, work, learning, life and decisions. Browse by year, filter by section, follow tags across entries or search the full text in your browser. No account required.
 
-![Xiaoman’s fictional sample archive](docs/demo-en.png)
+## [Get started · Write your first entry →](demo/content/guide/index.en.md)
 
-## Try it
+Install Python 3.9+ and GNU Make, then run `make start` in the project folder. The first launch downloads Hugo and the OINK theme automatically. Your files live in `vault/`.
 
-Download and extract the application. Install Python 3.9 or later. Run commands in the extracted folder. On Windows, replace `python3` with `py -3`.
+Curious to see an example? [Read Xiaoman’s story](https://donnywork.github.io/LifeArchive/en/), starting with a river drawn on a library desk. The people, books and events in the demo are fictional.
 
-- Run `python3 life.py demo` and open the [English sample](http://127.0.0.1:1314/en/). The demo uses fictional entries only.
-- For your own empty archive, double-click `start.cmd` on Windows or run `sh start.command` on macOS or Linux. The first launch fetches Hugo and the theme. Press Ctrl+C to stop.
-- To use Make, run `make setup` once and `make dev` to start. Open [your archive](http://127.0.0.1:1313/en/).
-
-## Add a note
-
-Run `python3 life.py new projects/reading-map`. Choose any of `projects`, `work`, `learning`, `life` or `reflections`. Each folder contains a pair of Markdown files. Turn the title and prompts into your own entry. See the [example](demo/content/projects/reading-map/index.en.md).
+## Where do my files go?
 
 ```text
-vault/
-├── content/projects/reading-map/
-│   ├── index.zh.md
-│   └── index.en.md
-├── inbox/           Unsorted material, excluded from the site
-├── evidence/        Original attachments, excluded from the site
-└── config.json      Display name, languages, blog and port
+LifeArchive/
+├── vault/                         Personal files, ignored by Git
+│   ├── content/
+│   │   ├── life/river-walk/        One folder per entry
+│   │   │   ├── index.en.md         English text
+│   │   │   ├── index.zh.md         Chinese text
+│   │   │   └── bridge.jpg          Optional shared photo
+│   │   ├── projects/
+│   │   ├── work/
+│   │   ├── learning/
+│   │   └── reflections/
+│   ├── inbox/                     Unsorted notes, excluded from the site
+│   ├── evidence/                  Original attachments, excluded from the site
+│   └── config.json                Name, languages, port and optional blog URL
+├── demo/content/                  Fictional sample and guides
+├── archetypes/                    Writing templates
+├── .local/                        Local tools and cached blog
+└── dist/                          Exported ZIPs
 ```
 
-Your vault stays on this computer. The [configuration guide](demo/content/configuration/index.en.md) explains how to choose a language, change the port and connect a GitHub blog.
+**Use `make export-encrypted` for encrypted backups.** Plain `make export` and `make pack` include unencrypted private data. Only share the application package from `make app`.
 
-## Move or back up
+## Further reading
 
-- `python3 life.py pack` creates a portable ZIP of the app, theme, vault and optional cached blog. Extract on another computer and launch as above. A machine without Hugo needs internet access once.
-- `python3 life.py export` backs up data only. Restore into a fresh app with `python3 life.py import backup.zip`.
-- `python3 life.py app` produces the shareable app with fictional examples. The other ZIPs in `dist/` contain private, unencrypted data, including attachments. Keep them private.
-
-CI skips documentation-only changes and tests shared code on Linux, macOS and Windows in parallel. After the relevant checks pass, run GitHub Pages manually from `main` to publish the isolated example. Never publish your private site or vault.
+- [Personal settings](demo/content/configuration/index.en.md) covers languages, ports, GitHub blog sources and offline reading.
+- The [maintenance notes](MAINTENANCE.md) and [contributor guide](AGENTS.md) are in Chinese.
