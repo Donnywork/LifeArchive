@@ -55,7 +55,7 @@ def private_files(personal):
     folder, commit = blog.source(personal, offline=True)
     tracked = None
     if folder == blog.CHECKOUT:
-        tracked = set(blog.git("ls-files", "-z").split("\0"))
+        tracked = set(blog.git(folder, "ls-files", "-z").split("\0"))
     for name in (*blog.RESOURCES, "LICENSE"):
         item = folder / name
         if not item.exists():

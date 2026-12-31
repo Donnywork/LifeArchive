@@ -3,6 +3,8 @@
 import json
 import shutil
 import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from scripts.paths import CACHE, ROOT, VAULT, ensure_directory, replace_required, write_config
 
@@ -15,37 +17,47 @@ RESOURCES = (
 )
 
 
-def git(*args):
+def git(folder, *args):
     # Git returns UTF-8 paths even when the Windows console uses a legacy code page.
-    return subprocess.check_output(["git", *args], cwd=CHECKOUT, encoding="utf-8").rstrip("\n")
+    return subprocess.check_output(["git", *args], cwd=folder, encoding="utf-8").rstrip("\n")
 
 
-def check_checkout(url):
+def check_checkout(folder, url):
     """Never run a pull against the parent repository or overwrite local work."""
-    if not (CHECKOUT / ".git").is_dir() or git("remote", "get-url", "origin") != url:
-        raise SystemExit(f"Unexpected repository at {CHECKOUT}. Check the configured URL.")
-    if git("status", "--porcelain", "--untracked-files=normal"):
-        raise SystemExit(f"Local changes detected in {CHECKOUT}. Sync stopped.")
+    if not (folder / ".git").is_dir() or git(folder, "remote", "get-url", "origin") != url:
+        raise SystemExit(f"Unexpected repository at {folder}. Check the configured URL.")
+    if git(folder, "status", "--porcelain", "--untracked-files=normal"):
+        raise SystemExit(f"Local changes detected in {folder}. Sync stopped.")
 
 
-def sync(url):
-    """Clone once, then allow only fast-forward updates on the tracked branch."""
-    if CHECKOUT.exists():
-        check_checkout(url)
-        branch = git("branch", "--show-current")
-        if not branch or git("rev-parse", "--abbrev-ref", "@{upstream}") != f"origin/{branch}":
+def check_sections(folder, languages):
+    for lang in languages:
+        if not (folder / "content/blog" / f"_index.{lang}.md").is_file():
+            raise SystemExit(f"Missing {lang} section in the blog's content/blog directory.")
+
+
+def sync(url, languages):
+    """Keep a new clone out of the offline and backup paths until every check passes."""
+    with TemporaryDirectory(dir=CACHE) as tmp:
+        fresh = not CHECKOUT.exists()
+        folder = Path(tmp) / "blog" if fresh else CHECKOUT
+        if fresh:
+            subprocess.run(["git", "clone", url, str(folder)], check=True)
+        check_checkout(folder, url)
+        branch = git(folder, "branch", "--show-current")
+        if not branch or git(folder, "rev-parse", "--abbrev-ref", "@{upstream}") != f"origin/{branch}":
             raise SystemExit("The blog branch must track the same branch on origin.")
-        print(git("pull", "--ff-only", "origin", branch))
-    else:
-        subprocess.run(["git", "clone", url, str(CHECKOUT)], check=True)
-        check_checkout(url)
+        if not fresh:
+            print(git(folder, "pull", "--ff-only", "origin", branch))
 
-    # A successful pull can still leave a locally advanced branch ahead of GitHub.
-    branch = git("branch", "--show-current")
-    commit = git("rev-parse", "HEAD")
-    remote = git("ls-remote", "--symref", "origin", "HEAD").splitlines()
-    if f"ref: refs/heads/{branch}\tHEAD" not in remote or f"{commit}\tHEAD" not in remote:
-        raise SystemExit("Local blog does not match GitHub's default branch and commit.")
+        # A successful pull can still leave a locally advanced branch ahead of GitHub.
+        commit = git(folder, "rev-parse", "HEAD")
+        remote = git(folder, "ls-remote", "--symref", "origin", "HEAD").splitlines()
+        if f"ref: refs/heads/{branch}\tHEAD" not in remote or f"{commit}\tHEAD" not in remote:
+            raise SystemExit("Local blog does not match GitHub's default branch and commit.")
+        check_sections(folder, languages)
+        if fresh:
+            folder.rename(CHECKOUT)
     print(f"Blog synced with GitHub at {branch} ({commit[:12]}).")
     return commit
 
@@ -62,10 +74,10 @@ def source(personal, offline=False):
     try:
         folder = CHECKOUT
         if not offline:
-            commit = sync(url)
-        elif CHECKOUT.exists() and shutil.which("git"):
-            check_checkout(url)
-            commit = git("rev-parse", "HEAD")
+            return folder, sync(url, personal["languages"])
+        if CHECKOUT.exists() and shutil.which("git"):
+            check_checkout(folder, url)
+            commit = git(folder, "rev-parse", "HEAD")
         elif (SNAPSHOT / "source.json").is_file():
             folder = SNAPSHOT
             info = json.loads((folder / "source.json").read_text(encoding="utf-8"))
@@ -78,11 +90,8 @@ def source(personal, offline=False):
             raise SystemExit("No cached blog found. Run 'make sync' or use 'make notes'.")
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
         raise SystemExit(f"Could not prepare the blog. Check Git or run 'make notes'.\n{error}")
-    if offline:
-        print(f"Using local blog {commit[:12]}. GitHub was not queried.")
-    for lang in personal["languages"]:
-        if not (folder / "content/blog" / f"_index.{lang}.md").is_file():
-            raise SystemExit(f"Missing {lang} section in the blog's content/blog directory.")
+    check_sections(folder, personal["languages"])
+    print(f"Using local blog {commit[:12]}. GitHub was not queried.")
     return folder, commit
 
 

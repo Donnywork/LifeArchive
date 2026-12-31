@@ -164,6 +164,39 @@ class AppTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "another blog"):
                 blog.source(self.defaults, offline=True)
 
+    @unittest.skipUnless(shutil.which("git"), "Git required for checkout tests")
+    def test_failed_first_sync_keeps_the_verified_snapshot(self):
+        # Use a local repository so no GitHub credentials or network are needed.
+        remote = self.root / "upstream"
+        section = remote / "content/blog"
+        section.mkdir(parents=True)
+        (section / "_index.zh.md").write_bytes(b"section")
+        snapshot = self.vault / "blog"
+        shutil.copytree(remote, snapshot)
+        url = remote.as_uri()
+        self.defaults.update(languages=["zh"], blog={"enabled": True, "repository": url})
+        (snapshot / "source.json").write_text(json.dumps({"repository": url, "commit": "saved"}))
+        checkout = self.cache / "blog"
+        for args in (["init"], ["add", "content"], ["-c", "user.name=Example", "-c",
+                     "user.email=test@example.org", "commit", "--no-gpg-sign", "-m", "Add section"]):
+            subprocess.run(["git", *args], cwd=remote, check=True, capture_output=True)
+        git = blog.git
+
+        def different_head(folder, command, *args):
+            return "unexpected" if command == "ls-remote" else git(folder, command, *args)
+
+        with patch.multiple(blog, CACHE=self.cache, CHECKOUT=checkout, SNAPSHOT=snapshot), \
+                patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file"):
+            with patch.object(blog, "git", different_head), self.assertRaisesRegex(SystemExit, "does not match"):
+                blog.source(self.defaults)
+            self.assertFalse(checkout.exists())
+            self.assertEqual(blog.source(self.defaults, offline=True), (snapshot, "saved"))
+            with self.assertRaisesRegex(SystemExit, "Missing en"):
+                blog.source(dict(self.defaults, languages=["zh", "en"]))
+            self.assertFalse(checkout.exists())
+            self.assertEqual(blog.source(self.defaults)[0], checkout)
+            self.assertTrue((checkout / ".git").is_dir())
+
     @unittest.skipUnless((ROOT / "_vendor").exists(), "Run setup first for Hugo integration tests")
     def test_bilingual_entries_and_public_isolation(self):
         shutil.copytree(ROOT / "_vendor", self.root / "_vendor")
