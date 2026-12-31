@@ -1,14 +1,22 @@
 archive_local: 本机阅读
-archive_timeline: 经历时间线
+archive_timeline: 时间线
 archive_count:
   other: '{{ .Count }} 条记录'
 archive_unknown_date: 日期待补
 archive_empty: 从一件想记住的小事写起。
-archive_topics: 按主题浏览
+archive_topics: 按栏目筛选
+archive_tags: 常用标签
+archive_all_tags: 全部标签
+archive_all: 全部记录
+archive_years: 跳到年份
 archive_articles: 博客文章
 archive_all_articles: 全部文章
 archive_unavailable: （本地未载入）
-archive_demo: 公开演示
+archive_demo: 虚构示例
 demo_title: 小满的档案
-demo_summary: 从一次图书馆值班，到做出一张阅读地图。这里的故事都是虚构的，你可以切换语言、搜索“地图”，或按主题浏览。
-demo_guide: 创建自己的档案
+demo_summary: 我在河湾图书馆做志愿者。有一天，一位读者来找一本书，她只记得书里有一座桥。
+demo_guide: 快速开始
+demo_read: 从第一篇读起
+demo_library: 河湾图书馆
+demo_pier: 旧码头
+demo_bridge: 石桥

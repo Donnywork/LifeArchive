@@ -6,7 +6,11 @@ from scripts.paths import ROOT, SECTIONS
 SAMPLES = (
     "guide", "configuration", "blog/map-notes", "projects/reading-map",
     "work/library-desk", "learning/old-place-names", "life/ferry-walk",
-    "reflections/a-smaller-map",
+    "reflections/a-smaller-map", "projects/pocket-map", "work/return-card",
+)
+SAMPLE_TAGS = (
+    "decisions", "finding-books", "library", "old-pier", "paper-craft",
+    "place-names", "reading-map", "search", "walks",
 )
 
 
@@ -15,6 +19,7 @@ def site_files():
     for name in ("go.mod", "go.sum", "hugo.yaml", "demo/demo.yaml"):
         yield ROOT / name
     yield ROOT / "layouts/_partials/landing/archive.html"
+    yield ROOT / "layouts/_partials/hooks/search-keywords-extra.html"
     yield ROOT / "layouts/_shortcodes/article.html"
     for lang in ("zh", "en"):
         yield ROOT / f"data/home/{lang}.yaml"
@@ -24,6 +29,8 @@ def site_files():
         yield ROOT / f"demo/content/blog/_index.{lang}.md"
         for sample in SAMPLES:
             yield ROOT / "demo/content" / sample / f"index.{lang}.md"
+        for tag in SAMPLE_TAGS:
+            yield ROOT / "demo/content/tags" / tag / f"_index.{lang}.md"
 
 
 def app_files():

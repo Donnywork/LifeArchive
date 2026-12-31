@@ -12,9 +12,9 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from scripts import archive, blog, serve
+from scripts import archive, blog, demo, public, serve
 from scripts.paths import ROOT, SECTIONS, hugo, safe_path, settings
-from scripts.public import app_files, checked_files
+from scripts.public import SAMPLES, SAMPLE_TAGS, app_files, checked_files
 from scripts.setup_env import asset_name
 
 
@@ -55,6 +55,21 @@ class AppTests(unittest.TestCase):
         tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT, encoding="utf-8")
         approved = {path.relative_to(ROOT).as_posix() for path in checked_files(app_files())}
         self.assertEqual(set(tracked.split("\0")) - {""}, approved)
+
+    def test_demo_refreshes_only_approved_markdown(self):
+        site = self.cache / "preview"
+        guide = Path("demo/content/guide/index.zh.md")
+        draft = guide.with_name("draft.md")
+        with patch.object(public, "ROOT", self.root), patch.object(demo, "ROOT", self.root):
+            demo.sync_inputs(site)
+            (self.root / guide).write_bytes(b"Updated instructions")
+            (self.root / draft).write_bytes(b"Private draft")
+            demo.sync_inputs(site, markdown_only=True)
+            self.assertEqual((site / guide).read_bytes(), b"Updated instructions")
+            self.assertFalse((site / draft).exists())
+            (self.root / guide).unlink()
+            demo.sync_inputs(site, markdown_only=True)
+            self.assertFalse((site / guide).exists())
 
     def test_configuration_guides(self):
         self.vault.mkdir()
@@ -228,11 +243,35 @@ class AppTests(unittest.TestCase):
                 self.assertNotIn(marker.encode(), page.read_bytes())
         for lang, prefix in (("zh", ""), ("en", "en/")):
             html = (pages / prefix / "index.html").read_text(encoding="utf-8")
-            self.assertEqual(html.count('class="date"'), 5)
+            notes = [path for path in SAMPLES if path.split("/")[0] in SECTIONS]
+            self.assertEqual(html.count('class="event"'), len(notes))
+            self.assertLess(html.index('id="year-2026"'), html.index('id="year-2025"'))
+            for path in notes:
+                self.assertIn(f'href="/LifeArchive/{prefix}{path}/"', html)
+                story = (pages / prefix / path / "index.html").read_text(encoding="utf-8")
+                self.assertNotIn("data-td-pager", story, path)
             self.assertIn(f'/LifeArchive/{prefix}guide/', html)
+            for section in SECTIONS:
+                self.assertIn(f'href="/LifeArchive/{prefix}{section}/"', html)
+            self.assertIn(f'href="/LifeArchive/{prefix}tags/"', html)
+            tags = pages / prefix / "tags"
+            self.assertEqual(len(list(tags.glob("*/index.html"))), len(SAMPLE_TAGS))
+            title = "\u9605\u8bfb\u5730\u56fe" if lang == "zh" else "Reading map"
+            tag_url = f"/LifeArchive/{prefix}tags/reading-map/"
+            self.assertIn(f'href="{tag_url}">{title} <small>5</small>', html)
+            term = (tags / "reading-map/index.html").read_text(encoding="utf-8")
+            for href in ("tags/reading-map", "en/tags/reading-map"):
+                self.assertIn(f'href="https://example.org/LifeArchive/{href}/"', term)
+            for entry in ("projects/reading-map", "blog/map-notes"):
+                self.assertIn(f'href="/LifeArchive/{prefix}{entry}/"', term)
+                note = (pages / prefix / entry / "index.html").read_text(encoding="utf-8")
+                self.assertIn(f'href="https://example.org{tag_url}"', note)
             guide = (pages / prefix / "guide/index.html").read_text(encoding="utf-8")
             self.assertIn(f'href="/LifeArchive/{prefix}configuration/"', guide)
-            self.assertIn("https://github.com/example/app", guide)
+            self.assertIn("https://github.com/example/app/archive/refs/heads/main.zip", guide)
             index, = pages.glob(f"offline-search-index.{lang}.*.json")
             entries = json.loads(index.read_text(encoding="utf-8"))
             self.assertTrue(any("vault/config.json" in entry["body"] for entry in entries))
+            project = next(e for e in entries if e["ref"].endswith("/projects/reading-map/"))
+            self.assertIn("reading-map", project["tags"])
+            self.assertIn(title, project["keywords"])

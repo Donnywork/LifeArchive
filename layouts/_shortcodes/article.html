@@ -7,6 +7,9 @@
 {{- with .Page.Site.GetPage (printf "/blog/%s" $slug) -}}
   <a href="{{ .RelPermalink }}">{{ $label | default .Title }}</a>
 {{- else -}}
+  {{- if .Page.Site.Params.archive_demo -}}
+    {{- errorf "Missing demo article %q (%s)" $slug .Position -}}
+  {{- end -}}
   {{- /* Keep the citation readable when the blog or its translation is missing. */ -}}
   <span>{{ $label | default $slug }}{{ T "archive_unavailable" }}</span>
 {{- end -}}

@@ -3,13 +3,21 @@ archive_timeline: Timeline
 archive_count:
   one: '{{ .Count }} entry'
   other: '{{ .Count }} entries'
-archive_unknown_date: Date unknown
+archive_unknown_date: Undated
 archive_empty: Start with a moment you want to remember.
-archive_topics: Browse by topic
+archive_topics: Filter by section
+archive_tags: Popular tags
+archive_all_tags: All tags
+archive_all: All entries
+archive_years: Jump to year
 archive_articles: Blog posts
 archive_all_articles: All posts
 archive_unavailable: ' (not available locally)'
-archive_demo: PUBLIC DEMO
+archive_demo: FICTIONAL DEMO
 demo_title: Xiaoman’s archive
-demo_summary: 'From a library shift to a reading map. Explore these fictional stories by topic, switch languages, or search for “map”.'
-demo_guide: Start your own archive
+demo_summary: I volunteer at Riverbend Library. One day a reader came looking for a book. All she could remember was a bridge.
+demo_guide: Get started
+demo_read: Read from the start
+demo_library: Riverbend Library
+demo_pier: Old pier
+demo_bridge: Stone Bridge

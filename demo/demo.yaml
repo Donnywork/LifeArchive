@@ -1,6 +1,13 @@
 # The public demo is built in an isolated directory with fictional entries only.
 params:
   archive_demo: true
+# Each story already links to its chronological successor in the body.
+cascade:
+  - target:
+      kind: page
+      path: "/{projects,work,learning,life,reflections}/**"
+    params:
+      pager: false
 menus:
   main:
     - {pageRef: /guide, weight: 1}

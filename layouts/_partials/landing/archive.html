@@ -1,66 +1,236 @@
-{{- /* Use the current language's pages and exclude public posts from the private timeline. */ -}}
+{{- /* The personal timeline excludes posts, section pages and demo guides. */ -}}
 {{- $site := .page.Site -}}
 {{- $sections := slice "projects" "work" "learning" "life" "reflections" -}}
 {{- $notes := where $site.RegularPages "Section" "in" $sections -}}
 {{- $demo := $site.Params.archive_demo -}}
-{{- $blog := $site.GetPage "/blog" -}}
+{{- $years := $notes.GroupByDate "2006" "desc" -}}
+{{- $zh := eq $site.Language.Lang "zh" -}}
 <style>
-.la{max-width:66rem;margin:auto;padding:clamp(2.8rem,6vw,5.4rem) clamp(1.25rem,4vw,3rem) 4rem}
-.la p,.la h1,.la h2,.la h3{margin:0}
-.la .kicker,.la time,.la .date,.la aside span,.la .muted{color:var(--bs-secondary-color);font-size:.88rem}
-.la .kicker{letter-spacing:.12em;font-size:.76rem;font-weight:600}
-.la h1{font-family:var(--td-heading-font-family,inherit);font-size:clamp(2.4rem,5vw,3.6rem);line-height:1.23;margin:.65rem 0 .75rem}
-.la .lede{font-size:1.06rem;color:var(--bs-secondary-color)}
-.la .cols{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(11rem,1fr);gap:clamp(2.2rem,7vw,5.5rem);margin-top:3.3rem}
-.la h2{font-size:1.15rem;line-height:1.5;padding-bottom:.75rem;border-bottom:1px solid var(--bs-border-color)}
-.la h2 small{font-size:.85rem;font-weight:400;margin-inline-start:.55rem;color:var(--bs-secondary-color)}
-.la a{text-decoration:none}
-.la a:hover{text-decoration:underline;text-underline-offset:.22em}
-.la article{padding:1.25rem 0;border-bottom:1px solid var(--bs-border-color)}
-.la article h3{font-size:1.25rem;line-height:1.5;margin:.25rem 0 .4rem}
-.la article p{font-size:.98rem;line-height:1.8}
-.la aside a,.la .post{display:flex;align-items:baseline;justify-content:space-between;gap:1.5rem;padding:.68rem 0;border-bottom:1px solid var(--bs-border-color)}
-.la time{font-variant-numeric:tabular-nums;white-space:nowrap}
-.la .guide{display:inline-block;margin-top:1.25rem;border-radius:.45rem;background:var(--bs-body-color);color:var(--bs-body-bg);padding:.65rem 1rem;font-weight:600}
-.la .posts{margin-top:2.6rem}
-.la .more,.la .empty{display:inline-block;margin-top:1rem}
-@media(max-width:700px){.la .cols{grid-template-columns:1fr;margin-top:2.2rem}.la .post{display:block}.la .post time{display:block;margin-top:.2rem}}
+.la {
+  --ink: var(--bs-body-color);
+  --muted: var(--bs-secondary-color);
+  --line: var(--bs-border-color);
+  --accent: #17685e;
+  --soft: color-mix(in srgb,var(--accent) 9%,transparent);
+  max-width: 68rem;
+  margin: auto;
+  padding: clamp(2.5rem,5vw,4.8rem) clamp(1.2rem,4vw,3rem) 5rem;
+}
+[data-bs-theme="dark"] .la { --accent: #83d4bf; }
+.la [hidden] { display: none !important; }
+.la :is(p,h1,h2,h3,h4,ol) { margin: 0; padding: 0; }
+.la a { color: inherit; text-decoration: none; }
+.la a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: .22em; }
+.la .intro { display: flex; align-items: center; justify-content: space-between; gap: 2rem; }
+.la .intro-copy { max-width: 33rem; }
+.la .kicker { font-size: .76rem; font-weight: 650; letter-spacing: .14em; color: var(--accent); }
+.la h1 { font-size: clamp(2.1rem,5vw,3.35rem); line-height: 1.22; margin: .65rem 0; letter-spacing: -.03em; }
+.la .lede { font-size: 1.07rem; line-height: 1.8; text-wrap: pretty; }
+.la .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2rem; margin-top: 1.35rem; font-weight: 600; font-size: .95rem; }
+.la .guide, .la .guide:hover { background: var(--accent); color: var(--bs-body-bg); padding: .65rem 1.1rem; border-radius: .45rem; }
+.la .map { width: 39%; max-width: 23rem; flex-shrink: 0; color: var(--accent); }
+.la .columns { display: grid; grid-template-columns: minmax(0,1fr) 14rem; gap: clamp(2rem,6vw,5rem); margin-top: 3.2rem; }
+.la .section-head { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: .8rem; }
+.la h2 { font-size: 1.16rem; line-height: 1.4; }
+.la .total, .la time, .la .posts small, .la nav { font-size: .86rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.la nav { display: flex; flex-wrap: wrap; gap: .8rem; margin-left: auto; }
+.la nav a { color: var(--accent); }
+.la .year { scroll-margin-top: 6rem; --gutter: 5.3rem; }
+.la h3 { font-size: 1.55rem; font-weight: 650; letter-spacing: -.02em; padding: 1.65rem 0 1.3rem; }
+.la ol { list-style: none; }
+.la .event { position: relative; display: grid; grid-template-columns: var(--gutter) minmax(0,1fr); }
+.la .event::before { content: ""; position: absolute; left: var(--gutter); top: .75rem; bottom: -.75rem; border-left: 1px solid var(--line); }
+.la .event:not(:has(~ .event:not([hidden])))::before { display: none; }
+.la time { line-height: 1.5rem; white-space: nowrap; }
+.la article { position: relative; padding: 0 0 1.75rem 1.75rem; min-width: 0; overflow-wrap: anywhere; }
+.la .event:not(:has(~ .event:not([hidden]))) article { padding-bottom: .45rem; }
+.la article::before {
+  content: ""; position: absolute; top: .75rem; left: .5px; transform: translate(-50%,-50%);
+  width: .68rem; height: .68rem; border-radius: 50%; background: var(--topic);
+  box-shadow: 0 0 0 .24rem var(--bs-body-bg), 0 0 0 .31rem color-mix(in srgb,var(--topic) 28%,transparent);
+}
+.la [data-topic="projects"] { --topic: #32887b; }
+.la [data-topic="work"] { --topic: #537ba9; }
+.la [data-topic="learning"] { --topic: #9473b3; }
+.la [data-topic="life"] { --topic: #c17a37; }
+.la [data-topic="reflections"] { --topic: #c06367; }
+.la .category { display: inline-flex; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); line-height: 1.5rem; vertical-align: top; }
+.la i { color: var(--topic,var(--accent)); width: 1.1em; text-align: center; }
+.la h4 { font-size: 1.21rem; line-height: 1.5; margin: .19rem 0 .28rem; }
+.la article p { color: var(--muted); font-size: .97rem; line-height: 1.75; text-wrap: pretty; }
+.la .topics { display: grid; gap: .2rem; margin-top: .85rem; }
+.la .topics button {
+  display: flex; align-items: center; gap: .75rem; border: 0; border-radius: .45rem;
+  padding: .6rem .8rem; background: transparent; color: inherit; font-size: .94rem;
+}
+.la .topics button:hover, .la .topics button[aria-pressed="true"] { background: var(--soft); color: var(--accent); }
+.la .topics button[aria-pressed="true"] { font-weight: 650; }
+.la .topics span { margin-left: auto; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.la aside section + section { margin-top: 2.5rem; }
+.la .tag-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.la .tag-links a { padding: .25rem .55rem; background: var(--soft); color: var(--accent); border-radius: .4rem; font-size: .86rem; overflow-wrap: anywhere; }
+.la .tag-links small { font-variant-numeric: tabular-nums; margin-left: .25rem; }
+.la .post { display: block; margin-top: 1rem; line-height: 1.5; }
+.la .posts small { display: block; margin-top: .2rem; }
+.la .more { display: inline-block; color: var(--accent); margin-top: 1rem; font-size: .9rem; }
+.la .empty { padding: 2rem 0; }
+@media(max-width: 760px) {
+  .la .map { display: none; }
+  .la .columns { grid-template-columns: minmax(0,1fr); gap: 1.6rem; margin-top: 2rem; }
+  .la aside { display: contents; }
+  .la .filter { grid-row: 1; }
+  .la .filter .section-head { display: none; }
+  .la .topics { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0; }
+  .la .topics button { gap: .35rem; padding: .4rem .55rem; border: 1px solid var(--line); font-size: .82rem; }
+  .la .topics span { font-size: .76rem; }
+  .la .year { --gutter: 4.2rem; }
+  .la article { padding-left: 1.15rem; }
+  .la h4 { font-size: 1.08rem; }
+  .la time { font-size: .78rem; }
+  .la aside section + section { margin-top: 0; }
+}
 </style>
+
 <div class="la">
-  <header>
-    <p class="kicker">{{ if $demo }}{{ T "archive_demo" }}{{ else }}{{ T "archive_local" }}{{ end }} · LIFEARCHIVE</p>
-    <h1>{{ if $demo }}{{ T "demo_title" }}{{ else }}{{ .data.title }}{{ end }}</h1>
-    <p class="lede">{{ if $demo }}{{ T "demo_summary" }}{{ else }}{{ .page.Description }}{{ end }}</p>
+  <header class="intro">
+    <div class="intro-copy">
+      <p class="kicker">{{ if $demo }}{{ T "archive_demo" }}{{ else }}{{ T "archive_local" }}{{ end }} · LIFEARCHIVE</p>
+      <h1>{{ if $demo }}{{ T "demo_title" }}{{ else }}{{ .data.title }}{{ end }}</h1>
+      <p class="lede">{{ if $demo }}{{ T "demo_summary" }}{{ else }}{{ .page.Description }}{{ end }}</p>
+      {{ if $demo }}
+        <div class="actions">
+          {{ with $site.GetPage "/guide" }}<a class="guide" href="{{ .RelPermalink }}">{{ T "demo_guide" }} →</a>{{ end }}
+          {{ range first 1 $notes.ByDate }}<a href="{{ .RelPermalink }}">{{ T "demo_read" }} ↗</a>{{ end }}
+        </div>
+      {{ end }}
+    </div>
     {{ if $demo }}
-      {{ with $site.GetPage "/guide" }}<a class="guide" href="{{ .RelPermalink }}">{{ T "demo_guide" }} →</a>{{ end }}
+      {{/* A small street plan connects the three landmarks in the fictional journal. */}}
+      <svg class="map" viewBox="0 0 360 224" aria-hidden="true" fill="none">
+        <path d="M4 130 Q65 165 130 117 T265 78 T357 109" stroke="currentColor" stroke-opacity=".16" stroke-width="37"/>
+        <g stroke="currentColor" stroke-width="1.2" opacity=".24">
+          <path d="M6 104 Q60 137 117 96 T248 50 T356 80 M4 156 Q66 189 145 138 T265 105 T354 134"/>
+          <path d="M23 44 L72 51 133 26 160 65 M16 74 L82 86 123 64 135 83 M110 103 L92 69 65 23 M210 11 L219 48 M271 17 L255 51 M304 64 L330 16 M41 219 L52 169 M88 206 L81 165 M135 213 L106 156 M299 118 L282 168 326 189 M347 151 L293 133 M168 218 L148 136 M238 196 L219 105"/>
+          <path d="M18 190 Q82 210 159 164 T277 158 M146 191 Q200 173 252 195 L310 215"/>
+        </g>
+        <g stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M156 67 L180 120 194 114 169 61Z" fill="var(--bs-body-bg)"/>
+          <path d="M161 76l13-6m-9 15 13-6m-9 15 13-6m-9 15 13-6m-9 15 13-6" opacity=".65"/>
+          <path d="M23 58L47 43 71 58Z M26 63H68 M26 85H68 M22 90H72 M31 63V85 M42 63V85 M52 63V85 M63 63V85" fill="var(--bs-body-bg)"/>
+          <path d="M273 94h30l-7 9h-17Z M287 93V67l-12 20h12 M291 75l9 12h-9"/>
+          <path d="M46 66h2v4h-2" />
+        </g>
+        <path d="M80 65C110 40 136 33 155 50 S182 143 228 132 S263 115 284 111" stroke="#c47b3d" stroke-width="2.5" stroke-dasharray="4 5" stroke-linecap="round"/>
+        <g fill="#c47b3d" stroke="var(--bs-body-bg)" stroke-width="2"><circle cx="80" cy="65" r="5"/><circle cx="185" cy="113" r="5"/><circle cx="284" cy="111" r="5"/></g>
+        <g fill="currentColor" font-size="13" font-weight="600" text-anchor="middle" stroke="var(--bs-body-bg)" stroke-width="5" paint-order="stroke">
+          <text x="62" y="109">{{ T "demo_library" }}</text>
+          <text x="164" y="148">{{ T "demo_bridge" }}</text>
+          <text x="294" y="135">{{ T "demo_pier" }}</text>
+        </g>
+      </svg>
     {{ end }}
   </header>
-  <div class="cols">
-    <section>
-      <h2>{{ T "archive_timeline" }}<small>{{ T "archive_count" (len $notes) }}</small></h2>
-      {{ range $notes.ByDate.Reverse }}
-        <article>
-          <div class="date">{{ .FirstSection.Title }} · {{ if .Date.IsZero }}{{ T "archive_unknown_date" }}{{ else }}<time>{{ .Date.Format "2006-01-02" }}</time>{{ end }}</div>
-          <h3><a href="{{ .RelPermalink }}">{{ .Title }}</a></h3>
-          {{ with .Description }}<p>{{ . }}</p>{{ end }}
-        </article>
-      {{ else }}<p class="empty">{{ T "archive_empty" }}</p>{{ end }}
+
+  <div class="columns">
+    <section aria-labelledby="timeline-title">
+      <div class="section-head">
+        <h2 id="timeline-title">{{ T "archive_timeline" }}</h2>
+        <span class="total" aria-live="polite">{{ T "archive_count" (len $notes) }}</span>
+        {{ if gt (len $years) 1 }}
+          <nav aria-label="{{ T "archive_years" }}">
+            {{ range $years }}
+              <a href="#year-{{ .Key }}">{{ if eq .Key "0001" }}{{ T "archive_unknown_date" }}{{ else }}{{ .Key }}{{ end }}</a>
+            {{ end }}
+          </nav>
+        {{ end }}
+      </div>
+      {{ range $years }}
+        <section class="year" id="year-{{ .Key }}">
+          <h3>{{ if eq .Key "0001" }}{{ T "archive_unknown_date" }}{{ else }}{{ .Key }}{{ end }}</h3>
+          <ol>
+            {{ range .Pages.ByDate.Reverse }}
+              <li class="event" data-topic="{{ .Section }}">
+                {{ if .Date.IsZero }}<span aria-hidden="true"></span>{{ else }}
+                  <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format (cond $zh "1月2日" "Jan 2") }}</time>
+                {{ end }}
+                <article>
+                  <a class="category" href="{{ .FirstSection.RelPermalink }}"><i class="{{ .FirstSection.Params.icon }}" aria-hidden="true"></i>{{ .FirstSection.Title }}</a>
+                  <h4><a href="{{ .RelPermalink }}">{{ .Title }}</a></h4>
+                  {{ with .Description }}<p>{{ . }}</p>{{ end }}
+                </article>
+              </li>
+            {{ end }}
+          </ol>
+        </section>
+      {{ else }}
+        <p class="empty">{{ T "archive_empty" }}<br><code>make new ENTRY=projects/first-note</code></p>
+      {{ end }}
     </section>
+
     <aside>
-      <h2>{{ T "archive_topics" }}</h2>
-      {{ range $sections }}{{ with $site.GetPage (printf "/%s" .) }}
-        <a href="{{ .RelPermalink }}">{{ .Title }}<span>{{ len .RegularPagesRecursive }}</span></a>
-      {{ end }}{{ end }}
+      {{ if $notes }}
+        <section class="filter" hidden>
+          <div class="section-head"><h2>{{ T "archive_topics" }}</h2></div>
+          <div class="topics" role="group" aria-label="{{ T "archive_topics" }}">
+            <button type="button" data-topic="" data-total="{{ T "archive_count" (len $notes) }}" aria-pressed="true">
+              <i class="fa-solid fa-list" aria-hidden="true"></i>{{ T "archive_all" }}<span>{{ len $notes }}</span>
+            </button>
+            {{ range $sections }}
+              {{ $count := len (where $notes "Section" .) }}
+              {{ if $count }}{{ with $site.GetPage (printf "/%s" .) }}
+                <button type="button" data-topic="{{ .Section }}" data-total="{{ T "archive_count" $count }}" aria-pressed="false">
+                  <i class="{{ .Params.icon }}" aria-hidden="true"></i>{{ .Title }}<span>{{ $count }}</span>
+                </button>
+              {{ end }}{{ end }}
+            {{ end }}
+          </div>
+        </section>
+      {{ end }}
+      {{ with $site.Taxonomies.tags }}
+        {{/* Use Hugo's term pages so translated titles and custom URLs stay together. */}}
+        <section class="terms">
+          <div class="section-head"><h2>{{ T "archive_tags" }}</h2></div>
+          <div class="tag-links">
+            {{ range first 6 .ByCount }}
+              <a href="{{ .Page.RelPermalink }}">{{ .Page.LinkTitle }} <small>{{ .Count }}</small></a>
+            {{ end }}
+          </div>
+          {{ with $site.GetPage "/tags" }}<a class="more" href="{{ .RelPermalink }}">{{ T "archive_all_tags" }} ({{ len $site.Taxonomies.tags }}) →</a>{{ end }}
+        </section>
+      {{ end }}
+      {{ with $site.GetPage "/blog" }}
+        <section class="posts">
+          <div class="section-head"><h2>{{ T "archive_articles" }}</h2></div>
+          {{ range first 3 .RegularPagesRecursive.ByDate.Reverse }}
+            <a class="post" href="{{ .RelPermalink }}">{{ .Title }}{{ if not .Date.IsZero }}<small>{{ .Date.Format "2006-01-02" }}</small>{{ end }}</a>
+          {{ end }}
+          <a class="more" href="{{ .RelPermalink }}">{{ T "archive_all_articles" }} ({{ len .RegularPagesRecursive }}) →</a>
+        </section>
+      {{ end }}
     </aside>
   </div>
-  {{/* The blog section exists only when the local checkout is mounted. */}}
-  {{ with $blog }}
-  <section class="posts">
-    <h2>{{ T "archive_articles" }}<small>{{ if $demo }}{{ T "archive_demo" }}{{ else }}{{ T "archive_local" }}{{ end }}</small></h2>
-    {{ range first 3 .RegularPagesRecursive.ByDate.Reverse }}
-      <a class="post" href="{{ .RelPermalink }}">{{ .Title }}<time>{{ .Date.Format "2006-01-02" }}</time></a>
-    {{ end }}
-    <a class="more" href="{{ .RelPermalink }}">{{ T "archive_all_articles" }} ({{ len .RegularPagesRecursive }}) →</a>
-  </section>
-  {{ end }}
 </div>
+{{ if $notes }}
+<script>
+  // The full timeline remains readable without JavaScript.
+  (() => {
+    const timeline = document.querySelector('.la');
+    const filters = timeline.querySelector('.filter');
+    const buttons = filters.querySelectorAll('button');
+    filters.hidden = false;
+    buttons.forEach(button => button.addEventListener('click', () => {
+      const topic = button.dataset.topic;
+      buttons.forEach(item => item.setAttribute('aria-pressed', item === button));
+      timeline.querySelector('.total').textContent = button.dataset.total;
+      timeline.querySelectorAll('.event').forEach(entry => {
+        entry.hidden = !!topic && entry.dataset.topic !== topic;
+      });
+      timeline.querySelectorAll('.year').forEach(year => {
+        year.hidden = !year.querySelector('.event:not([hidden])');
+        const jump = timeline.querySelector('a[href="#' + year.id + '"]');
+        if (jump) jump.hidden = year.hidden;
+      });
+    }));
+  })();
+</script>
+{{ end }}
