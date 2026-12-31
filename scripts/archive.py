@@ -2,16 +2,17 @@
 
 import hashlib
 import json
+import os
 import stat
 import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts import blog
-from scripts.paths import CACHE, DIST, EXAMPLE, ROOT, VAULT, ensure_directory, initialize, safe_path, settings
+from scripts import blog, encryption
+from scripts.paths import CACHE, DIST, EXAMPLE, ROOT, VAULT, ensure_directory, initialize, read_settings, safe_path, settings
 from scripts.public import app_files, checked_files
-from scripts.setup_env import VENDOR, setup
+from scripts.setup_env import VENDOR, ensure_tools
 
 PREFIX = "LifeArchive/"
 
@@ -40,14 +41,16 @@ def copy_and_hash(src, dest):
     return digest.hexdigest()
 
 
-def private_files(personal):
+def private_files():
     """Export one blog snapshot, never its Git history or a previous snapshot."""
+    # Read once after any password prompt. The saved config must match the blog we include.
+    personal, raw = read_settings(VAULT)
+    yield raw, Path("config.json")
     for name in ("content", "inbox", "evidence"):
         for file in files(VAULT / name):
             yield file, file.relative_to(VAULT)
-    for name in ("config.json", "AGENTS.md"):
-        if (VAULT / name).is_file():
-            yield VAULT / name, Path(name)
+    if (VAULT / "AGENTS.md").is_file():
+        yield VAULT / "AGENTS.md", Path("AGENTS.md")
 
     config = personal["blog"]
     if not config["enabled"]:
@@ -67,9 +70,9 @@ def private_files(personal):
     yield json.dumps({"repository": config["repository"], "commit": commit}).encode(), Path("blog/source.json")
 
 
-def write_data(z, prefix, personal):
+def write_data(z, prefix):
     checksums = {}
-    for source, rel in private_files(personal):
+    for source, rel in private_files():
         name = str(safe_path(rel.as_posix()))
         target = prefix + "vault/" + name
         if isinstance(source, bytes):
@@ -84,20 +87,23 @@ def write_data(z, prefix, personal):
     z.writestr(prefix + "manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
 
 
-def build(kind):
-    if kind == "pack":
-        personal = setup()
-    elif kind == "export":
+def build(command):
+    encrypt = command == "export-encrypted"
+    kind = "export" if encrypt else command
+    if kind != "app":
         initialize()
-        personal = settings()
+    if kind == "pack":
+        ensure_tools()
     ensure_directory(DIST)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = DIST / f"LifeArchive-{kind}-{stamp}.zip"
+    extension = ".zip.enc" if encrypt else ".zip"
+    out = DIST / f"LifeArchive-{kind}-{stamp}{extension}"
     if out.exists():
         raise SystemExit(f"File already exists: {out}")
     with tempfile.TemporaryDirectory(dir=DIST) as tmp:
         temp = Path(tmp) / out.name
-        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        with encryption.output(temp, encrypt) as dest, \
+                zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as z:
             if kind != "export":
                 for file in checked_files(app_files()):
                     z.write(file, PREFIX + file.relative_to(ROOT).as_posix())
@@ -105,13 +111,23 @@ def build(kind):
                 for file in files(VENDOR):
                     z.write(file, PREFIX + file.relative_to(ROOT).as_posix())
             if kind != "app":
-                write_data(z, PREFIX if kind == "pack" else "", personal)
+                write_data(z, PREFIX if kind == "pack" else "")
         if kind != "app":
             temp.chmod(0o600)
-        temp.rename(out)
+        # Publish the completed file only if the name is still free. POSIX
+        # rename can overwrite a competing export, while Windows rename cannot.
+        try:
+            if os.name == "nt":
+                temp.rename(out)
+            else:
+                os.link(temp, out)
+        except FileExistsError as error:
+            raise SystemExit(f"File already exists: {out}") from error
     print(f"Created {out}")
-    if kind != "app":
-        print("Private ZIP: includes notes and raw attachments. Keep it offline.")
+    if encrypt:
+        print("AES-256-GCM backup. Store the password separately. It cannot be recovered.")
+    elif kind != "app":
+        print("Unencrypted private ZIP: includes notes and raw attachments. Keep it offline.")
 
 
 def require_empty(folder):
@@ -152,7 +168,8 @@ def restore(filename):
         raise SystemExit("Specify a backup, e.g. make import FILE=backup.zip")
     require_empty(VAULT)
     ensure_directory(CACHE)
-    with tempfile.TemporaryDirectory(dir=CACHE) as tmp, zipfile.ZipFile(filename) as z:
+    with tempfile.TemporaryDirectory(dir=CACHE) as tmp, open(filename, "rb") as source, \
+            encryption.verified_input(source, tmp) as verified, zipfile.ZipFile(verified) as z:
         names = z.namelist()
         prefix = PREFIX if PREFIX + "manifest.json" in names else ""
         if len(names) != len(set(names)) or prefix + "manifest.json" not in names:
@@ -179,7 +196,7 @@ def restore(filename):
         settings(stage)
         install_vault(stage)
     initialize()
-    print("Restored the vault. Run 'make offline' to read the included snapshot.")
+    print("Restored the vault. Run 'make start' to open it.")
 
 
 def run(command, filename):

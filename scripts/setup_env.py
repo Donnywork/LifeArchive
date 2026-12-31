@@ -1,4 +1,4 @@
-"""Install a verified Hugo binary and the pinned Hugo theme inside the project."""
+"""Install the site tools and optional Python environments inside the project."""
 
 import hashlib
 import os
@@ -6,6 +6,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -121,6 +122,25 @@ def ensure_tools():
         if not hugo_ready():
             install_hugo(Path(tmp))
         install_theme(Path(tmp))
+
+
+def tool_python(name, requirements_file):
+    """Keep optional packages separate from the application and system Python."""
+    folder = CACHE / name
+    ensure_directory(CACHE)
+    ensure_directory(folder)
+    python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    requirements = ROOT / requirements_file
+    installed = folder / requirements.name
+    if python.is_file() and installed.is_file() and installed.read_bytes() == requirements.read_bytes():
+        return python
+    # An interrupted setup may leave a Python binary without pip. Running
+    # venv again bootstraps pip in place without clearing the environment.
+    subprocess.run([sys.executable, "-m", "venv", folder], check=True)
+    subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir",
+                    "--only-binary=:all:", "-r", requirements], check=True)
+    shutil.copyfile(requirements, installed)
+    return python
 
 
 def setup():

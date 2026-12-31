@@ -8,10 +8,12 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
+from datetime import datetime
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import archive, blog, demo, public, serve
+from scripts import archive, blog, demo, encryption, paths, public, serve, setup_env
 from scripts.paths import ROOT, SECTIONS, hugo, safe_path, settings
 from scripts.public import SAMPLES, SAMPLE_TAGS, app_files, checked_files
 from scripts.setup_env import asset_name
@@ -59,6 +61,18 @@ class AppTests(unittest.TestCase):
                     self.assertIn("Use a decimal port from 1 to 65535", result.stderr)
                     self.assertFalse(self.vault.exists())
                     self.assertFalse(self.cache.exists())
+
+    def test_incomplete_tool_install_retries_venv_before_pip(self):
+        folder = self.cache / "markdown"
+        python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        python.parent.mkdir(parents=True)
+        python.touch()
+        with patch.object(setup_env, "CACHE", self.cache), patch.object(subprocess, "run") as run:
+            for _ in range(2):
+                self.assertEqual(setup_env.tool_python("markdown", "requirements-dev.txt"), python)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0].args[0][1:], ["-m", "venv", folder])
+            self.assertEqual(run.call_args_list[1].args[0][:4], [python, "-m", "pip", "install"])
 
     @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "Requires a Git checkout")
     def test_repository_contains_only_public_files(self):
@@ -150,6 +164,27 @@ class AppTests(unittest.TestCase):
         self.make("import", "FILE=damaged.zip", success=False)
         self.assertFalse(vault.exists())
 
+    def test_concurrent_export_cannot_replace_a_completed_backup(self):
+        output = self.root / "dist"
+        write_data = archive.write_data
+
+        def finish_second_export(z, prefix):
+            write_data(z, prefix)
+            (self.vault / "inbox/second.txt").write_bytes(b"second")
+            with patch.object(archive, "write_data", write_data):
+                archive.build("export")
+
+        # Force both writers past the initial existence check in the same second.
+        with patch.object(paths, "VAULT", self.vault), \
+                patch.multiple(archive, VAULT=self.vault, DIST=output, write_data=finish_second_export), \
+                patch.object(archive, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 1, 1)
+            with self.assertRaisesRegex(SystemExit, "File already exists"):
+                archive.build("export")
+        backup, = output.iterdir()
+        with zipfile.ZipFile(backup) as z:
+            self.assertEqual(z.read("vault/inbox/second.txt"), b"second")
+
     def test_import_preserves_late_writes(self):
         self.make("export")
         backup = next((self.root / "dist").glob("*export*.zip"))
@@ -165,6 +200,69 @@ class AppTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Vault contains data"):
                 archive.restore(backup)
         self.assertEqual(new_note.read_bytes(), b"new draft")
+
+    @unittest.skipUnless(find_spec("cryptography"), "Run make check for encrypted backups")
+    def test_encrypted_backup(self):
+        evidence = self.vault / "evidence"
+        evidence.mkdir(parents=True)
+        for folder in ("inbox", "content"):
+            (self.vault / folder).mkdir()
+        shutil.copy(self.root / "config.example.json", self.vault / "config.json")
+        attachment = evidence / "private-name.bin"
+        data = os.urandom(1024 * 1024 + 97)
+        attachment.write_bytes(data)
+        output = self.root / "dist"
+        secret = "fixture-only \u96e8"
+        with patch.multiple(archive, VAULT=self.vault, CACHE=self.cache, DIST=output, initialize=lambda: None), \
+                patch.object(encryption.getpass, "getpass", return_value=secret) as prompt:
+            archive.build("export-encrypted")
+            self.assertEqual(prompt.call_count, 2)
+            backup, = output.iterdir()
+            self.assertTrue(backup.name.endswith(".zip.enc"))
+            original = backup.read_bytes()
+            for value in (attachment.name.encode(), b"manifest.json", secret.encode(), data[:64]):
+                self.assertNotIn(value, original)
+            with self.assertRaisesRegex(SystemExit, "Vault contains data"):
+                archive.restore(backup)
+            self.vault.rename(self.root / "original")
+            prompt.return_value = "wrong"
+            with self.assertRaisesRegex(SystemExit, "Incorrect password"):
+                archive.restore(backup)
+            prompt.return_value = secret
+            for damaged in (original[:-12], original[:-1] + bytes([original[-1] ^ 1]), original[:20]):
+                backup.write_bytes(damaged)
+                with self.assertRaises(SystemExit):
+                    archive.restore(backup)
+                self.assertFalse(self.vault.exists())
+                self.assertEqual(list(self.cache.iterdir()), [])
+            backup.write_bytes(original)
+            archive.restore(backup)
+            self.assertEqual(attachment.read_bytes(), data)
+
+    @unittest.skipUnless(find_spec("cryptography"), "Run make check for encrypted backups")
+    def test_config_changes_while_confirming_password(self):
+        config = self.vault / "config.json"
+        output = self.root / "dist"
+        for change in (lambda: config.write_bytes(b"{"), config.unlink):
+            def confirm(prompt):
+                if prompt.startswith("Confirm"):
+                    change()
+                return "fixture"
+
+            with patch.object(paths, "VAULT", self.vault), \
+                    patch.multiple(archive, VAULT=self.vault, DIST=output), \
+                    patch.object(encryption.getpass, "getpass", side_effect=confirm):
+                config.parent.mkdir(exist_ok=True)
+                shutil.copy(self.root / "config.example.json", config)
+                with self.assertRaisesRegex(SystemExit, "Invalid vault/config.json"):
+                    archive.build("export-encrypted")
+                self.assertEqual(list(output.iterdir()), [])
+
+    def test_backup_password_requires_confirmation(self):
+        for answers in ([" "], ["one", "two"], [EOFError()]):
+            with patch.object(encryption.getpass, "getpass", side_effect=answers):
+                with self.assertRaises(SystemExit):
+                    encryption.password(confirm=True)
 
     @unittest.skipUnless(shutil.which("git"), "Git required for checkout tests")
     def test_export_and_read_blog_snapshot(self):

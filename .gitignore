@@ -5,6 +5,7 @@
 /_vendor/
 /manifest.json
 *.zip
+*.zip.enc
 
 # Only the shared section indexes belong in the application's content tree.
 /content/**

@@ -56,10 +56,14 @@ def safe_path(name):
     return PurePosixPath(name)
 
 
-def settings(folder=VAULT, *, check_blog=True):
-    """Validate the few personal settings that may affect the preview."""
+def read_settings(folder, *, check_blog=True):
+    """Return the validated settings and the exact bytes they came from."""
+    path = folder / "config.json"
+    if path.resolve() != path:
+        raise SystemExit("Personal settings cannot be a symbolic link.")
     try:
-        data = json.loads((folder / "config.json").read_text(encoding="utf-8-sig"))
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8-sig"))
         blog = data["blog"]
         port = data["server"]["port"]
         if not isinstance(data["name"], str) or data["languages"] not in (
@@ -74,9 +78,13 @@ def settings(folder=VAULT, *, check_blog=True):
             r"https://github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\.git", blog["repository"]
         ):
             raise ValueError("Use a GitHub HTTPS clone URL ending in .git without credentials.")
-        return data
+        return data, raw
     except (ValueError, KeyError, TypeError, OSError) as error:
         raise SystemExit(f"Invalid vault/config.json. {error}") from error
+
+
+def settings(folder=VAULT, *, check_blog=True):
+    return read_settings(folder, check_blog=check_blog)[0]
 
 
 def replace_required(text, marker, value, count=1):

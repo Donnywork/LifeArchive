@@ -11,7 +11,7 @@ endif
 override options := $(if $(filter command,$(origin name)),name) \
     $(foreach name,$(.VARIABLES),$(if $(filter command,$(origin $(name))),$(name)))
 
-override COMMANDS := dev start notes offline sync setup new export import pack app demo pages
+override COMMANDS := dev start notes offline sync setup new export export-encrypted import pack app demo pages
 .PHONY: $(COMMANDS)
 
 # Catch a stray filename before Make runs an earlier target on the whole project.
