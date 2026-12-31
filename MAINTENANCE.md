@@ -46,7 +46,9 @@
 
 新增演示页面时，在 `demo/content/` 下提供两种语言的文件，并将页面目录加入 `scripts/public.py` 的 `SAMPLES`。演示站和分享包共用这份清单。新增应用文件时也要更新该脚本的打包清单。
 
-将来决定公开时，只发布审核过的应用源文件。在 GitHub Pages 设置选择 GitHub Actions，手动运行 [Pages 工作流](.github/workflows/pages.yml)。工作流只上传独立演示产物。普通推送不触发部署。切勿上传整个 `.local/`、`dist/`、`vault/` 或私人预览结果。
+推送到 `main` 或提交拉取请求会在 Linux、macOS 和 Windows 上运行测试。发布演示时，在 GitHub Actions 中选择 [CI and GitHub Pages](.github/workflows/pages.yml)，点击 **Run workflow** 并选择 `main`。三平台测试通过后才会构建和发布 `.local/pages/`。普通推送不会部署。
+
+提交前运行 `make test`，在 Git 仓库里会额外检查暂存区和已跟踪的文件清单。切勿上传整个 `.local/`、`dist/`、`vault/` 或私人预览结果。
 
 ## 验收
 

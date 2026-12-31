@@ -49,6 +49,13 @@ class AppTests(unittest.TestCase):
                 safe_path(path)
         self.assertIn("Unsupported file path", self.cli("new", "life/con", success=False).stderr)
 
+    @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "Requires a Git checkout")
+    def test_repository_contains_only_public_files(self):
+        # A release checkout must match the same allowlist used by the public ZIP.
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT, encoding="utf-8")
+        approved = {path.relative_to(ROOT).as_posix() for path in checked_files(app_files())}
+        self.assertEqual(set(tracked.split("\0")) - {""}, approved)
+
     def test_configuration_guides(self):
         self.vault.mkdir()
         config = self.vault / "config.json"

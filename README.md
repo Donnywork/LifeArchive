@@ -1,6 +1,6 @@
 # LifeArchive
 
-[English](README.en.md) · [配置指南](demo/content/configuration/index.zh.md) · [使用指南](demo/content/guide/index.zh.md) · [安装与维护](MAINTENANCE.md)
+[在线演示](https://donnywork.github.io/LifeArchive/) · [English](README.en.md) · [配置指南](demo/content/configuration/index.zh.md) · [使用指南](demo/content/guide/index.zh.md) · [安装与维护](MAINTENANCE.md)
 
 LifeArchive 是一款在本机运行的中英文个人档案应用。用 Markdown 记录项目、工作、学习、生活和重要选择，在浏览器里按时间浏览、切换语言、搜索全文。也可以接入自己的公开博客。
 
@@ -10,7 +10,9 @@ LifeArchive 是一款在本机运行的中英文个人档案应用。用 Markdow
 
 ## 先看看效果
 
-解压应用后，在根目录打开终端，运行 `python3 life.py demo`（Windows 用 `py -3 life.py demo`），然后访问[中文演示](http://127.0.0.1:1314/)或[英文演示](http://127.0.0.1:1314/en/)。试试搜索“地图”。演示只读取样例，不会打开你的档案。
+打开[中文演示](https://donnywork.github.io/LifeArchive/)或[英文演示](https://donnywork.github.io/LifeArchive/en/)，试试搜索“地图”。演示只读取虚构样例。
+
+也可以解压应用后在根目录运行 `python3 life.py demo`（Windows 用 `py -3 life.py demo`），打开[本机演示](http://127.0.0.1:1314/)。
 
 ## 打开自己的档案
 

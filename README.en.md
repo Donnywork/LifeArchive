@@ -1,6 +1,6 @@
 # LifeArchive
 
-[中文](README.md) · [Configuration guide](demo/content/configuration/index.en.md) · [User guide](demo/content/guide/index.en.md)
+[Live demo](https://donnywork.github.io/LifeArchive/en/) · [中文](README.md) · [Configuration guide](demo/content/configuration/index.en.md) · [User guide](demo/content/guide/index.en.md)
 
 LifeArchive is a local, bilingual Markdown archive for projects, work, learning, everyday life and reflections. Browse a timeline, switch languages and search full text in your browser. You can optionally read a public Hugo blog alongside your own notes.
 
@@ -36,4 +36,4 @@ Your vault stays on this computer. The [configuration guide](demo/content/config
 - `python3 life.py export` backs up data only. Restore into a fresh app with `python3 life.py import backup.zip`.
 - `python3 life.py app` produces the shareable app with fictional examples. The other ZIPs in `dist/` contain private, unencrypted data, including attachments. Keep them private.
 
-The optional GitHub Pages workflow publishes only the isolated example. It runs manually. Never publish your private site or vault.
+CI runs on Linux, macOS and Windows for pushes to `main` and pull requests. Only a manual run from `main` publishes the isolated example to GitHub Pages after all three checks pass. Never publish your private site or vault.
