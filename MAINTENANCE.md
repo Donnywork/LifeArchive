@@ -73,7 +73,9 @@
 
 推送到 `main` 或提交拉取请求时，[CI](.github/workflows/ci.yml) 按改动选择测试。只改根目录 Markdown 或排版规则时只跑写作检查。修改演示文章时，写作检查和 Linux 站点测试并行。启动脚本会加测对应平台，共享程序或测试变更会并行验证 Linux、macOS 和 Windows。
 
-确认相关检查通过后，在 GitHub Actions 中选择 [GitHub Pages](.github/workflows/pages.yml)，点击 **Run workflow** 并选择 `main`。发布只构建和上传 `.local/pages/`，不重复运行测试。普通推送不会部署。
+PR 合并到 `main` 后，CI 会核对 GitHub 记录的合并提交。普通合并、Squash 和 Rebase 都支持。按改动选出的检查全部通过后，CI 自动调用 [GitHub Pages](.github/workflows/pages.yml)，从同一提交构建演示站，只上传 `.local/pages/`。在该次 CI 的 `pages` 任务中查看发布结果。
+
+直接推送、关闭未合并的 PR、检查失败或取消都不会自动发布。需要手动发布时，在 GitHub Actions 中选择 **GitHub Pages → Run workflow → main**。手动发布不会重复运行测试。
 
 单个测试任务限时 5 分钟。[限时工作流](.github/workflows/deadline.yml) 从首次请求开始计时，包含排队时间。到 9 分钟仍未完成就请求取消，预留 1 分钟给 GitHub 处理。若限时任务本身也排队或手动重跑旧任务，实际时长可能超过 10 分钟。
 
