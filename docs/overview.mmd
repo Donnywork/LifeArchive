@@ -1,0 +1,14 @@
+flowchart LR
+    github["GitHub 公开博客"] -->|启动时下载| cache
+    subgraph local["你的电脑"]
+        cache["本地博客副本"] -->|博客文章| site["LifeArchive"]
+        notes["私人笔记"] -->|经历时间线| site
+        site --> browser["中英文网页"]
+    end
+    classDef source fill:#FFFFFF,stroke:#94A8BC,color:#18364D
+    classDef archive fill:#115D60,stroke:#115D60,color:#FFFFFF
+    classDef output fill:#DBF2EC,stroke:#49A39A,color:#134944
+    class github,cache,notes source
+    class site archive
+    class browser output
+    style local fill:#F5F9FB,stroke:#B5CBD5,color:#294758
