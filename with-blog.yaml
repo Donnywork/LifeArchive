@@ -1,0 +1,25 @@
+# scripts/blog.py writes the absolute checkout paths to .local/with-blog.yaml.
+module:
+  mounts:
+    # Explicit mounts replace Hugo defaults. Keep local files available first.
+    - {source: vault/content, target: content}
+    - {source: content, target: content}
+    - {source: layouts, target: layouts}
+    - {source: assets, target: assets}
+    - {source: static, target: static}
+    # Only mount the public content and assets required to render it.
+    # @BLOG_MOUNTS@
+
+# Hugo replaces the menu list when merging configs. Keep the five archive links.
+menus:
+  main:
+    - {pageRef: /projects, weight: 10}
+    - {pageRef: /work, weight: 20}
+    - {pageRef: /learning, weight: 30}
+    - {pageRef: /life, weight: 40}
+    - {pageRef: /reflections, weight: 50}
+    - {pageRef: /blog, weight: 60}
+
+params:
+  ui:
+    quick_links: [projects, work, learning, life, reflections, blog]

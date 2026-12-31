@@ -1,0 +1,4 @@
+sections:
+  - {key: archive, type: cards, partial: landing/archive.html}
+archive:
+  title: 我的档案

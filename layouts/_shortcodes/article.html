@@ -1,0 +1,12 @@
+{{- /* Resolve a public blog slug locally, without making a network request. */ -}}
+{{- $slug := .Get 0 -}}
+{{- if not (findRE "^[a-z0-9]+(-[a-z0-9]+)*$" $slug) -}}
+  {{- errorf "article expects a blog slug, got %q (%s)" $slug .Position -}}
+{{- end -}}
+{{- $label := .Get 1 -}}
+{{- with .Page.Site.GetPage (printf "/blog/%s" $slug) -}}
+  <a href="{{ .RelPermalink }}">{{ $label | default .Title }}</a>
+{{- else -}}
+  {{- /* Keep the citation readable when the blog or its translation is missing. */ -}}
+  <span>{{ $label | default $slug }}{{ T "archive_unavailable" }}</span>
+{{- end -}}

@@ -1,0 +1,31 @@
+# Local personal data and generated packages must stay out of source control.
+/vault/
+/dist/
+/.local/
+/_vendor/
+/manifest.json
+*.zip
+
+# Only the shared section indexes belong in the application's content tree.
+/content/**
+!/content/**/
+!/content/**/_index.zh.md
+!/content/**/_index.en.md
+!/content/_index.zh.md
+!/content/_index.en.md
+
+# Legacy personal directories, build output and editor files.
+/inbox/
+/evidence/
+/public/
+/resources/
+/.hugo_build.lock
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.bak
+.env
+.env.*

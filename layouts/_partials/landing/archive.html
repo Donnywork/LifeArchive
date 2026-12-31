@@ -1,0 +1,66 @@
+{{- /* Use the current language's pages and exclude public posts from the private timeline. */ -}}
+{{- $site := .page.Site -}}
+{{- $sections := slice "projects" "work" "learning" "life" "reflections" -}}
+{{- $notes := where $site.RegularPages "Section" "in" $sections -}}
+{{- $demo := $site.Params.archive_demo -}}
+{{- $blog := $site.GetPage "/blog" -}}
+<style>
+.la{max-width:66rem;margin:auto;padding:clamp(2.8rem,6vw,5.4rem) clamp(1.25rem,4vw,3rem) 4rem}
+.la p,.la h1,.la h2,.la h3{margin:0}
+.la .kicker,.la time,.la .date,.la aside span,.la .muted{color:var(--bs-secondary-color);font-size:.88rem}
+.la .kicker{letter-spacing:.12em;font-size:.76rem;font-weight:600}
+.la h1{font-family:var(--td-heading-font-family,inherit);font-size:clamp(2.4rem,5vw,3.6rem);line-height:1.23;margin:.65rem 0 .75rem}
+.la .lede{font-size:1.06rem;color:var(--bs-secondary-color)}
+.la .cols{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(11rem,1fr);gap:clamp(2.2rem,7vw,5.5rem);margin-top:3.3rem}
+.la h2{font-size:1.15rem;line-height:1.5;padding-bottom:.75rem;border-bottom:1px solid var(--bs-border-color)}
+.la h2 small{font-size:.85rem;font-weight:400;margin-inline-start:.55rem;color:var(--bs-secondary-color)}
+.la a{text-decoration:none}
+.la a:hover{text-decoration:underline;text-underline-offset:.22em}
+.la article{padding:1.25rem 0;border-bottom:1px solid var(--bs-border-color)}
+.la article h3{font-size:1.25rem;line-height:1.5;margin:.25rem 0 .4rem}
+.la article p{font-size:.98rem;line-height:1.8}
+.la aside a,.la .post{display:flex;align-items:baseline;justify-content:space-between;gap:1.5rem;padding:.68rem 0;border-bottom:1px solid var(--bs-border-color)}
+.la time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.la .guide{display:inline-block;margin-top:1.25rem;border-radius:.45rem;background:var(--bs-body-color);color:var(--bs-body-bg);padding:.65rem 1rem;font-weight:600}
+.la .posts{margin-top:2.6rem}
+.la .more,.la .empty{display:inline-block;margin-top:1rem}
+@media(max-width:700px){.la .cols{grid-template-columns:1fr;margin-top:2.2rem}.la .post{display:block}.la .post time{display:block;margin-top:.2rem}}
+</style>
+<div class="la">
+  <header>
+    <p class="kicker">{{ if $demo }}{{ T "archive_demo" }}{{ else }}{{ T "archive_local" }}{{ end }} · LIFEARCHIVE</p>
+    <h1>{{ if $demo }}{{ T "demo_title" }}{{ else }}{{ .data.title }}{{ end }}</h1>
+    <p class="lede">{{ if $demo }}{{ T "demo_summary" }}{{ else }}{{ .page.Description }}{{ end }}</p>
+    {{ if $demo }}
+      {{ with $site.GetPage "/guide" }}<a class="guide" href="{{ .RelPermalink }}">{{ T "demo_guide" }} →</a>{{ end }}
+    {{ end }}
+  </header>
+  <div class="cols">
+    <section>
+      <h2>{{ T "archive_timeline" }}<small>{{ T "archive_count" (len $notes) }}</small></h2>
+      {{ range $notes.ByDate.Reverse }}
+        <article>
+          <div class="date">{{ .FirstSection.Title }} · {{ if .Date.IsZero }}{{ T "archive_unknown_date" }}{{ else }}<time>{{ .Date.Format "2006-01-02" }}</time>{{ end }}</div>
+          <h3><a href="{{ .RelPermalink }}">{{ .Title }}</a></h3>
+          {{ with .Description }}<p>{{ . }}</p>{{ end }}
+        </article>
+      {{ else }}<p class="empty">{{ T "archive_empty" }}</p>{{ end }}
+    </section>
+    <aside>
+      <h2>{{ T "archive_topics" }}</h2>
+      {{ range $sections }}{{ with $site.GetPage (printf "/%s" .) }}
+        <a href="{{ .RelPermalink }}">{{ .Title }}<span>{{ len .RegularPagesRecursive }}</span></a>
+      {{ end }}{{ end }}
+    </aside>
+  </div>
+  {{/* The blog section exists only when the local checkout is mounted. */}}
+  {{ with $blog }}
+  <section class="posts">
+    <h2>{{ T "archive_articles" }}<small>{{ if $demo }}{{ T "archive_demo" }}{{ else }}{{ T "archive_local" }}{{ end }}</small></h2>
+    {{ range first 3 .RegularPagesRecursive.ByDate.Reverse }}
+      <a class="post" href="{{ .RelPermalink }}">{{ .Title }}<time>{{ .Date.Format "2006-01-02" }}</time></a>
+    {{ end }}
+    <a class="more" href="{{ .RelPermalink }}">{{ T "archive_all_articles" }} ({{ len .RegularPagesRecursive }}) →</a>
+  </section>
+  {{ end }}
+</div>

@@ -1,0 +1,15 @@
+archive_local: LOCAL COPY
+archive_timeline: Timeline
+archive_count:
+  one: '{{ .Count }} entry'
+  other: '{{ .Count }} entries'
+archive_unknown_date: Date unknown
+archive_empty: Start with a moment you want to remember.
+archive_topics: Browse by topic
+archive_articles: Blog posts
+archive_all_articles: All posts
+archive_unavailable: ' (not available locally)'
+archive_demo: PUBLIC DEMO
+demo_title: Xiaoman’s archive
+demo_summary: 'From a library shift to a reading map. Explore these fictional stories by topic, switch languages, or search for “map”.'
+demo_guide: Start your own archive
