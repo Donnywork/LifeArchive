@@ -1,0 +1,11 @@
+{
+  "name": "",
+  "languages": ["zh", "en"],
+  "blog": {
+    "enabled": false,
+    "repository": ""
+  },
+  "server": {
+    "port": 1313
+  }
+}
