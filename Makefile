@@ -11,7 +11,7 @@ endif
 override options := $(if $(filter command,$(origin name)),name) \
     $(foreach name,$(.VARIABLES),$(if $(filter command,$(origin $(name))),$(name)))
 
-override COMMANDS := dev start notes offline sync setup new export export-encrypted import pack app demo pages
+override COMMANDS := dev start notes offline sync setup new export export-encrypted import pack app demo pages fmt lint check
 .PHONY: $(COMMANDS)
 
 # Catch a stray filename before Make runs an earlier target on the whole project.
@@ -24,7 +24,7 @@ endif
 override allowed :=
 start dev notes offline demo: override allowed := PORT
 new: override allowed := ENTRY
-import: override allowed := FILE
+import fmt lint: override allowed := FILE
 pages: override allowed := BASE_URL
 override unknown = $(filter-out PYTHON HUGO $(allowed),$(options))
 

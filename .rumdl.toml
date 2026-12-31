@@ -1,0 +1,6 @@
+[global]
+flavor = "hugo"
+# A front matter title counts as the page heading. Check links and table structure too.
+enable = ["MD001", "MD012", "MD022", "MD025", "MD031", "MD032", "MD042", "MD047", "MD052", "MD056", "MD057", "MD058", "MD071", "MD092"]
+# Only insert or remove blank lines and the final newline.
+fixable = ["MD012", "MD022", "MD031", "MD032", "MD047", "MD058", "MD071"]

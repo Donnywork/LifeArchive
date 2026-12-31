@@ -1,5 +1,9 @@
 ---
 title: "{{ .File.ContentBaseName | humanize | title }}"
+# date: YYYY-MM-DD
+# description: ""
+params:
+  tags: []
 ---
 
 <!-- 用一两句话说明这个项目要解决什么问题。 -->

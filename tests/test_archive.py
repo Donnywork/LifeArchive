@@ -53,6 +53,19 @@ class AppTests(unittest.TestCase):
                 safe_path(path)
         self.assertIn("Unsupported file path", self.make("new", "ENTRY=life/con", success=False).stderr)
 
+    def test_make_rejects_unexpected_options_before_running(self):
+        for target, option in (("fmt", "FIEL=one.md"), ("fmt", "name=README.md"), ("fmt", "ENTRY=life/example"),
+                               ("dev", "PROT=4321"), ("export", "PORT=4321"), ("check", "FILE=one.md")):
+            with self.subTest(target=target, option=option):
+                result = self.make("-n", target, option, success=False)
+                self.assertIn(f"Unknown option for 'make {target}'", result.stderr)
+                self.assertIn(option.split("=")[0], result.stderr)
+        result = self.make("-n", "fmt", "README.md", success=False)
+        self.assertIn("Unknown command", result.stderr)
+        result = self.make("fmt", "FILE=", success=False)
+        self.assertIn("FILE must name", result.stderr)
+        self.assertFalse(self.cache.exists())
+
     def test_make_checks_the_port_before_launch(self):
         for target in ("start", "dev", "notes", "offline", "demo"):
             for value in ("", "65536"):
@@ -382,6 +395,8 @@ class AppTests(unittest.TestCase):
                 self.assertTrue(page.is_file())
                 text = page.read_text(encoding="utf-8")
                 self.assertIn('title: "Example"', text)
+                self.assertIn("\nparams:\n  tags: []\n", text)
+                self.assertNotRegex(text, r"(?m)^tags:")
                 with page.open("a", encoding="utf-8") as stream:
                     stream.write(f"\n{marker}\n")
         self.make("new", "ENTRY=life/example", success=False)

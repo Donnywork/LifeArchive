@@ -2,9 +2,9 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['*.md', 'docs/**']
+    paths-ignore: ['docs/*.png', 'docs/*.mmd']
   pull_request:
-    paths-ignore: ['*.md', 'docs/**']
+    paths-ignore: ['docs/*.png', 'docs/*.mmd']
 
 permissions:
   contents: read
@@ -19,13 +19,15 @@ jobs:
     timeout-minutes: 2
     outputs:
       platforms: ${{ steps.select.outputs.platforms }}
+      markdown: ${{ steps.select.outputs.markdown }}
+      encryption: ${{ steps.select.outputs.encryption }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
       - id: select
-        name: Select platforms from changed files
+        name: Select Markdown checks and test platforms
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: python
@@ -37,21 +39,51 @@ jobs:
               ["git", "diff", "--name-only", "--no-renames", "-z", os.environ["BASE"], "HEAD"],
               capture_output=True, encoding="utf-8",
           )
-          paths = set(diff.stdout.split("\0"))
-          shared = {"life.py", "config.example.json", ".github/workflows/ci.yml"}
-          all_platforms = diff.returncode or shared & paths or any(
-              path.startswith(("scripts/", "tests/")) for path in paths
+          paths = set(diff.stdout.split("\0")) - {""}
+          # Root documentation and writing rules do not affect the rendered site.
+          writing = {".rumdl.toml", "requirements-dev.txt", "scripts/writing.py", "tests/test_writing.py"}
+          docs = {"AGENTS.md", "MAINTENANCE.md", "README.md", "README.en.md"}
+          site = {p for p in paths - writing - docs if not p.startswith("docs/")}
+          shared = {"life.py", "config.example.json", ".github/workflows/ci.yml", "Makefile",
+                    "requirements-encryption.txt"}
+          crypto_inputs = shared | {"scripts/encryption.py", "scripts/archive.py", "scripts/setup_env.py",
+                                    "scripts/paths.py", "tests/test_archive.py"}
+          lint_inputs = writing | {"life.py", ".github/workflows/ci.yml", "Makefile",
+                                   "scripts/paths.py", "scripts/public.py", "scripts/setup_env.py"}
+          markdown = diff.returncode or paths & lint_inputs or any(p.endswith(".md") for p in paths)
+          all_platforms = diff.returncode or shared & site or any(
+              path.startswith(("scripts/", "tests/")) for path in site
           )
-          platforms = ["ubuntu-latest"]
+          platforms = ["ubuntu-latest"] if site or diff.returncode else []
           if all_platforms or "start.command" in paths:
               platforms.append("macos-26-intel")
           if all_platforms or "start.cmd" in paths:
               platforms.append("windows-latest")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print("platforms=" + json.dumps(platforms), file=out)
+              print("markdown=" + json.dumps(bool(markdown)), file=out)
+              print("encryption=" + json.dumps(bool(diff.returncode or paths & crypto_inputs)), file=out)
+
+  markdown:
+    needs: changes
+    if: needs.changes.outputs.markdown == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check public Markdown and Hugo metadata
+        run: make lint
+      - name: Test writing rules on disposable fixtures
+        run: .local/markdown/bin/python -m unittest discover -s tests -p test_writing.py -v
 
   test:
     needs: changes
+    if: needs.changes.outputs.platforms != '[]'
     name: Test on ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -68,7 +100,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Ensure GNU Make is available on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command make -ErrorAction SilentlyContinue)) {
+            choco install make --yes --no-progress
+          }
       - name: Install Hugo and the pinned theme
-        run: python life.py setup
+        run: make setup
+      - name: Install the optional library for encryption tests
+        if: needs.changes.outputs.encryption == 'true'
+        run: 'python -m pip install --disable-pip-version-check --only-binary=:all: -r requirements-encryption.txt'
       - name: Check the archive, public files and bilingual demo
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest discover -s tests -p test_archive.py -v

@@ -39,13 +39,13 @@ def app_files():
     for name in (
         "README.md", "README.en.md", "MAINTENANCE.md", "AGENTS.md", "life.py", "Makefile",
         "with-blog.yaml", "config.example.json", "start.cmd", "start.command",
-        ".gitignore", "requirements-encryption.txt",
-        "docs/overview.mmd", "docs/overview.png", "tests/test_archive.py",
+        ".gitignore", ".rumdl.toml", "requirements-dev.txt", "requirements-encryption.txt",
+        "docs/overview.mmd", "docs/overview.png", "tests/test_archive.py", "tests/test_writing.py",
     ):
         yield ROOT / name
     for workflow in ("ci", "pages", "deadline"):
         yield ROOT / f".github/workflows/{workflow}.yml"
-    for module in ("__init__", "archive", "blog", "demo", "encryption", "paths", "public", "serve", "setup_env"):
+    for module in ("__init__", "archive", "blog", "demo", "encryption", "paths", "public", "serve", "setup_env", "writing"):
         yield ROOT / f"scripts/{module}.py"
     for section in SECTIONS:
         for lang in ("zh", "en"):

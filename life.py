@@ -10,20 +10,38 @@ from pathlib import Path
 from scripts import archive, blog, demo, encryption
 from scripts.paths import CACHE, ROOT, SECTIONS, VAULT, hugo, initialize, safe_path, settings
 from scripts.serve import parse_port, serve
-from scripts.setup_env import setup, tool_python
+from scripts.setup_env import ensure_tools, setup, tool_python
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=[
         "dev", "notes", "offline", "start", "setup", "sync", "new",
-        "export", "export-encrypted", "import", "pack", "app", "demo", "pages",
+        "export", "export-encrypted", "import", "pack", "app", "demo", "pages", "fmt", "lint", "check",
     ])
     cmd = parser.parse_args().command
     # Reject invalid overrides before creating a vault or downloading tools.
     port = None
     if cmd in ("start", "dev", "notes", "offline", "demo") and "PORT" in os.environ:
         port = parse_port(os.environ["PORT"])
+    if cmd in ("fmt", "lint", "check"):
+        target = os.environ.get("FILE") if cmd != "check" else None
+        if target is not None and not target.strip():
+            parser.error("FILE must name a Markdown file or directory.")
+        python = tool_python("markdown", "requirements-dev.txt")
+        command = [python, "-m", "scripts.writing", "fmt" if cmd == "fmt" else "lint"]
+        if target:
+            command.append(target)
+        result = subprocess.run(command, cwd=ROOT)
+        if result.returncode:
+            raise SystemExit(result.returncode)
+        if cmd == "check":
+            ensure_tools()
+            crypto = tool_python("encryption", "requirements-encryption.txt")
+            for interpreter, suite in ((python, "test_writing.py"), (crypto, "test_archive.py")):
+                subprocess.run([interpreter, "-m", "unittest", "discover", "-s", "tests", "-p", suite],
+                               cwd=ROOT, check=True)
+        return
     if cmd in ("demo", "pages"):
         return demo.run(cmd, port)
     if cmd in ("export", "export-encrypted", "import", "pack", "app"):
