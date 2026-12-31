@@ -2,15 +2,14 @@
 
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 from scripts import archive, blog, demo, public, serve
 from scripts.paths import ROOT, SECTIONS, hugo, safe_path, settings
@@ -31,11 +30,14 @@ class AppTests(unittest.TestCase):
         self.cache = self.root / ".local"
         self.defaults = json.loads((self.root / "config.example.json").read_text(encoding="utf-8"))
 
-    def cli(self, *args, success=True, **overrides):
-        env = dict(os.environ, HUGO=hugo(), GIT_ALLOW_PROTOCOL="file",
+    def make(self, *args, success=True, **overrides):
+        env = dict(demo.build_environment(), HUGO=hugo(), GIT_ALLOW_PROTOCOL="file",
                    BASE_URL="https://example.org/LifeArchive/", GOPROXY="off")
+        # Run the public entry point without inheriting the parent Make invocation.
+        for name in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "PORT", "ENTRY", "FILE"):
+            env.pop(name, None)
         env.update(overrides)
-        result = subprocess.run([sys.executable, "life.py", *args], cwd=self.root, env=env,
+        result = subprocess.run(["make", *args], cwd=self.root, env=env,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return result
@@ -47,14 +49,30 @@ class AppTests(unittest.TestCase):
         for path in ["../outside", "/outside", "content/C:/bad", "inbox/..\\outside", "evidence/CON"]:
             with self.assertRaises(SystemExit):
                 safe_path(path)
-        self.assertIn("Unsupported file path", self.cli("new", "life/con", success=False).stderr)
+        self.assertIn("Unsupported file path", self.make("new", "ENTRY=life/con", success=False).stderr)
+
+    def test_make_checks_the_port_before_launch(self):
+        for target in ("start", "dev", "notes", "offline", "demo"):
+            for value in ("", "65536"):
+                with self.subTest(target=target, port=value):
+                    result = self.make(target, f"PORT={value}", HUGO="unused-hugo", success=False)
+                    self.assertIn("Use a decimal port from 1 to 65535", result.stderr)
+                    self.assertFalse(self.vault.exists())
+                    self.assertFalse(self.cache.exists())
 
     @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "Requires a Git checkout")
     def test_repository_contains_only_public_files(self):
-        # A release checkout must match the same allowlist used by the public ZIP.
-        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT, encoding="utf-8")
+        def git_paths(*args):
+            output = subprocess.check_output(["git", *args, "-z"], cwd=ROOT, encoding="utf-8")
+            return set(output.split("\0")) - {""}
+
         approved = {path.relative_to(ROOT).as_posix() for path in checked_files(app_files())}
-        self.assertEqual(set(tracked.split("\0")) - {""}, approved)
+        # ls-files also lists tracked files that were removed from the working tree.
+        files = git_paths("ls-files", "--cached", "--others", "--exclude-standard")
+        self.assertEqual({name for name in files if os.path.lexists(ROOT / name)}, approved)
+        # A staged addition can still be committed after its working copy is removed.
+        staged = git_paths("diff", "--cached", "--name-only", "--diff-filter=d")
+        self.assertEqual(staged - approved, set())
 
     def test_demo_refreshes_only_approved_markdown(self):
         site = self.cache / "preview"
@@ -84,16 +102,16 @@ class AppTests(unittest.TestCase):
             self.assertEqual(settings(self.vault), defaults)
         defaults["blog"]["repository"] = "https://example.org"
         config.write_text(json.dumps(defaults), encoding="utf-8")
-        self.assertIn("GitHub HTTPS", self.cli("setup", success=False).stderr)
+        self.assertIn("GitHub HTTPS", self.make("setup", success=False).stderr)
         self.assertEqual(settings(self.vault, check_blog=False), defaults)
         config.write_text("{", encoding="utf-8")
-        self.assertIn("Invalid vault/config.json", self.cli("setup", success=False).stderr)
+        self.assertIn("Invalid vault/config.json", self.make("setup", success=False).stderr)
 
     def test_preview_overrides_port_and_language(self):
         self.defaults.update(name="My journal", languages=["en"])
         with patch.object(serve, "write_config", return_value="preview.yaml") as write, \
                 patch.object(serve.subprocess, "run") as run:
-            serve.serve("notes", self.defaults, "4321")
+            serve.serve("notes", self.defaults, 4321)
         config = write.call_args.args[1]
         self.assertIn("ws://127.0.0.1:4321", config)
         self.assertIn('title: "My journal"', config)
@@ -110,13 +128,16 @@ class AppTests(unittest.TestCase):
             (folder / "entry.md").write_text("private fixture", encoding="utf-8")
         for name in ("record.tmp", "draft~", ".env.example"):
             (vault / "evidence" / name).write_bytes(b"original attachment")
-        self.cli("export")
-        backup = next((self.root / "dist").glob("*export*.zip"))
-        self.cli("import", backup, success=False)
+        self.make("export")
+        backup = next((self.root / "dist").glob("*export*.zip")).rename(self.root / "notes $1.zip")
+        (self.root / "notes .zip").write_bytes(b"wrong file")
+        self.make("import", f"FILE={backup}", success=False)
         vault.rename(self.root / "original")
+        result = self.make("import", FILE=str(backup), success=False)
+        self.assertIn("Specify a backup", result.stderr)
         vault.mkdir()
         shutil.copy(self.root / "config.example.json", vault / "config.json")
-        self.cli("import", backup)
+        self.make("import", f"FILE={backup}")
         for original in (self.root / "original").rglob("*"):
             if original.is_file():
                 self.assertEqual(original.read_bytes(), (vault / original.relative_to(self.root / "original")).read_bytes())
@@ -126,11 +147,11 @@ class AppTests(unittest.TestCase):
         with zipfile.ZipFile(backup) as z, zipfile.ZipFile(self.root / "damaged.zip", "w") as copy:
             for name in z.namelist():
                 copy.writestr(name, b"changed" if name.endswith("entry.md") else z.read(name))
-        self.cli("import", "damaged.zip", success=False)
+        self.make("import", "FILE=damaged.zip", success=False)
         self.assertFalse(vault.exists())
 
     def test_import_preserves_late_writes(self):
-        self.cli("export")
+        self.make("export")
         backup = next((self.root / "dist").glob("*export*.zip"))
         new_note = self.vault / "inbox/latest.md"
 
@@ -166,9 +187,10 @@ class AppTests(unittest.TestCase):
         self.vault.mkdir()
         self.defaults["blog"] = {"enabled": True, "repository": url}
         (self.vault / "config.json").write_text(json.dumps(self.defaults), encoding="utf-8")
-        self.cli("export")
+        self.make("export")
         self.vault.rename(self.root / "original")
-        self.cli("import", next((self.root / "dist").glob("*export*.zip")))
+        backup = next((self.root / "dist").glob("*export*.zip"))
+        self.make("import", f"FILE={backup}")
         snapshot = self.vault / "blog"
         self.assertEqual((snapshot / post).read_bytes(), b"sample post")
         self.assertFalse((snapshot / ".git").exists())
@@ -212,31 +234,68 @@ class AppTests(unittest.TestCase):
             self.assertEqual(blog.source(self.defaults)[0], checkout)
             self.assertTrue((checkout / ".git").is_dir())
 
-    @unittest.skipUnless((ROOT / "_vendor").exists(), "Run setup first for Hugo integration tests")
+    def test_get_started_examples_on_the_timeline(self):
+        shutil.copytree(ROOT / "_vendor", self.root / "_vendor")
+        self.make("setup")
+        self.make("new", "ENTRY=life/river-walk")
+        self.make("new", "ENTRY=projects/undated")
+        for lang, other in (("zh", "en"), ("en", "zh")):
+            guide = (self.root / f"demo/content/guide/index.{lang}.md").read_text(encoding="utf-8")
+            examples = re.findall(r"```markdown\n(.*?)\n```", guide, re.S)
+            self.assertEqual(len(examples), 2)
+            for code, example in zip((lang, other), examples):
+                note = self.vault / f"content/life/river-walk/index.{code}.md"
+                if lang == "zh":
+                    note.write_text(example, encoding="utf-8")
+                else:
+                    self.assertEqual(note.read_text(encoding="utf-8"), example)
+        external = self.root.parent / "outside"
+        external.mkdir()
+        (external / "unrelated.txt").write_bytes(b"outside the test site")
+        # Follow the guide, then add a translated term without any entries.
+        for term in ("walks", "library"):
+            shutil.copytree(self.root / "demo/content/tags" / term, self.vault / "content/tags" / term)
+        with patch.dict(os.environ, HUGO_STATICDIR=str(external)):
+            subprocess.run([hugo(), "--destination", ".local/check"], cwd=self.root, check=True,
+                           env=demo.build_environment(), capture_output=True, timeout=30)
+        self.assertFalse((self.cache / "check/unrelated.txt").exists())
+        for prefix, undated in (("", "\u65e5\u671f\u5f85\u8865"), ("en", "Undated")):
+            html = (self.cache / "check" / prefix / "index.html").read_text(encoding="utf-8")
+            self.assertIn('datetime="2025-04-26"', html)
+            self.assertIn(f'<h3>{undated}</h3>', html)
+            self.assertLess(html.index("life/river-walk/"), html.index("projects/undated/"))
+            self.assertNotIn('class="map"', html)
+            root = self.cache / "check" / prefix
+            self.assertIn('tags/walks/', html)
+            self.assertRegex(html, r'tags/">[^<]+ \(2\) →</a>')
+            walk = (root / "tags/walks/index.html").read_text(encoding="utf-8")
+            self.assertIn("life/river-walk/", walk)
+            self.assertNotIn("projects/undated/", walk)
+
     def test_bilingual_entries_and_public_isolation(self):
         shutil.copytree(ROOT / "_vendor", self.root / "_vendor")
-        self.cli("setup")
+        self.make("setup")
         marker = os.urandom(16).hex()
         for section in SECTIONS:
-            self.cli("new", f"{section}/example")
+            self.make("new", f"ENTRY={section}/example")
             folder = self.root / "vault/content" / section / "example"
             for lang in ("zh", "en"):
                 page = folder / f"index.{lang}.md"
                 self.assertTrue(page.is_file())
-                self.assertIn('title: "Example"', page.read_text(encoding="utf-8"))
+                text = page.read_text(encoding="utf-8")
+                self.assertIn('title: "Example"', text)
                 with page.open("a", encoding="utf-8") as stream:
                     stream.write(f"\n{marker}\n")
-        self.cli("new", "life/example", success=False)
-        self.cli("notes", "--port", "65536", success=False)
+        self.make("new", "ENTRY=life/example", success=False)
         for name in ("docs/local.bak", "tests/backup.zip", "scripts/extra.py", "demo/content/guide/draft.bak",
                      "demo/content/guide/private.md", "vault/evidence/secret.txt"):
             (self.root / name).write_text(marker, encoding="utf-8")
-        self.cli("app")
+        self.make("app")
         with zipfile.ZipFile(next((self.root / "dist").glob("*app*.zip"))) as z:
             for name in z.namelist():
                 self.assertNotIn("/vault/", name)
                 self.assertNotIn(marker.encode(), z.read(name))
-        self.cli("pages", HUGO_STATICDIR=str(self.vault / "evidence"), GITHUB_REPOSITORY="example/app")
+        self.make("pages", HUGO_STATICDIR=str(self.vault / "evidence"), GITHUB_REPOSITORY="example/app")
         pages = self.root / ".local/pages"
         for page in pages.rglob("*"):
             if page.is_file():

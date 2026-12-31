@@ -26,7 +26,7 @@ jobs:
       - name: Build isolated public demo
         env:
           BASE_URL: ${{ steps.pages.outputs.base_url }}
-        run: python3 life.py pages
+        run: make pages
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: .local/pages

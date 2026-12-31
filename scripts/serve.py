@@ -33,10 +33,9 @@ def preview_config(port, config):
 
 def serve(mode, personal, port=None):
     """All modes run locally. Only the blog source and network policy differ."""
-    port = parse_port(port or str(personal["server"]["port"]))
+    if port is None:
+        port = personal["server"]["port"]
     config = preview_config(port, personal)
-    if mode == "blog" and not personal["blog"]["enabled"]:
-        raise SystemExit("Blog sync is disabled. Use 'make dev' or edit vault/config.json.")
     # A transferred archive opens its snapshot until the first successful sync.
     offline = mode == "offline" or (mode == "start" and blog.SNAPSHOT.exists() and not blog.CHECKOUT.exists())
     if mode != "notes" and personal["blog"]["enabled"]:
