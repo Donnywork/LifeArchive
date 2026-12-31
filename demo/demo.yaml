@@ -1,0 +1,17 @@
+# The public demo is built in an isolated directory with fictional entries only.
+params:
+  archive_demo: true
+menus:
+  main:
+    - {pageRef: /guide, weight: 1}
+    - {pageRef: /projects, weight: 10}
+    - {pageRef: /work, weight: 20}
+    - {pageRef: /learning, weight: 30}
+    - {pageRef: /life, weight: 40}
+    - {pageRef: /reflections, weight: 50}
+    - {pageRef: /blog, weight: 60}
+contentDir: demo/content
+module:
+  mounts:
+    - {source: demo/content, target: content}
+    - {source: content, target: content}
